@@ -5,7 +5,7 @@ on:
   push:
     branches: [main]
     paths:
-      - 'purple_christmas_tree_luxe.py'
+      - 'purple_christmas_tree_fixed_layout.py'
       - 'requirements.txt'
       - '.github/workflows/build-windows.yml'
 
