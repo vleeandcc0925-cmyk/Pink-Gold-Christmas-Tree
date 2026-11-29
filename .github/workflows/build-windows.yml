@@ -36,7 +36,7 @@ jobs:
             python -m pip install numpy pygame moderngl
           }
           python -m pip install pyinstaller
-          python -m py_compile purple_christmas_tree_luxe.py
+          python -m py_compile purple_christmas_tree_fixed_layout.py
 
       - name: Build executable
         shell: pwsh
