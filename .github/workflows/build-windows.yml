@@ -41,7 +41,7 @@ jobs:
       - name: Build executable
         shell: pwsh
         run: |
-          python -m PyInstaller --noconfirm --clean --onedir --windowed --name ChristmasTree --collect-all moderngl --collect-all glcontext purple_christmas_tree_luxe.py
+          python -m PyInstaller --noconfirm --clean --onedir --windowed --name ChristmasTree --collect-all moderngl --collect-all glcontext purple_christmas_tree_fixed_layout.py
 
       - name: Make shareable ZIP
         shell: pwsh
