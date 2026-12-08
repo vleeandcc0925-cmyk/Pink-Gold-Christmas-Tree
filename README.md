@@ -79,8 +79,24 @@ fallback). Open it in any browser, or use the GitHub Pages build:
   seconds, and auto quality fallback drops to the light preset once if a phone
   cannot hold ~20 fps.
 
+### The reveal slider
+
+A slim slider sits at the bottom of the page and can be dragged back and forth:
+
+- Left end: the tree as usual. Pull it right and the tree particles burst open
+  and condense into the name "刘佳丽" written in gold/pink sparkles, while the
+  ribbon and the star fade out. Pull it back and the tree reforms.
+- Save a picture with the slider at the right end to get a shareable
+  name-in-the-stars poster (the exported PNG never contains the UI).
+- Keyboard: arrow keys nudge the slider, `R` resets it, `S` saves a picture.
+
 ### Knobs
 
+- Name: `const NAME='刘佳丽'` next to the `pinch-to-name morph` comment (2-4 CJK
+  characters read best).
+- Reveal timing: `setBar()` maps slider travel onto `morphTarget`; the
+  `smooth((barT-.34)/.66)` curve keeps the tree untouched for the first third
+  of the travel.
 - Title text: search `Merry Christmas` in `index.html` — one in the DOM, one in
   the export canvas code.
 - Palette: `palette` and `buildParticles()` in `index.html`.
