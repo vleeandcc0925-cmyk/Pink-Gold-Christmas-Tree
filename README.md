@@ -83,11 +83,17 @@ fallback). Open it in any browser, or use the GitHub Pages build:
 
 A slim slider sits at the bottom of the page and can be dragged back and forth:
 
-- Left end: the tree as usual. Pull it right and the tree particles burst open
-  and condense into the name "刘佳丽" written in gold/pink sparkles, while the
-  ribbon and the star fade out. Pull it back and the tree reforms.
+- Left end: the tree as usual. Pull it right and the tree's own particles lift
+  off in arcs, drift through the tree's volume and sparkle into the name "刘佳丽"
+  — the name sits *inside* the scene (it is built from the tree points in
+  world space, with real depth, not pasted as a flat cover title). The ribbon
+  and the star fade out, while the rest of the tree stays faintly visible
+  behind the letters. Pull it back and the tree reforms.
+- The letters are deliberately sparse: only a fraction of the particles join the
+  name (outline sampling plus occasional interior points), so the name reads as
+  dust the tree gives up rather than as a solid lit slab.
 - Save a picture with the slider at the right end to get a shareable
-  name-in-the-stars poster (the exported PNG never contains the UI).
+  name-in-the-tree poster (the exported PNG never contains the UI).
 - Keyboard: arrow keys nudge the slider, `R` resets it, `S` saves a picture.
 
 ### Knobs

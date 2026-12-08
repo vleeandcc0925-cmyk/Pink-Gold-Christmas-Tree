@@ -123,7 +123,9 @@ uniform float u_morph;
 uniform vec3 u_text_center;
 uniform vec3 u_text_right;
 uniform vec3 u_text_up;
+uniform vec3 u_text_normal;
 uniform vec2 u_text_size;
+uniform float u_text_depth;
 in vec3 in_pos;
 in vec3 in_color;
 in float in_size;
@@ -156,17 +158,24 @@ void main() {
             p.xy += .18*vec2(sin(u_time*.19+in_phase),cos(u_time*.17+in_phase));
         }
     }
-    // Name morph: tree particles fly out in arcs and settle into the
-    // billboarded calligraphy while the rest of the scene fades back.
+    // Name spell: the tree's own particles lift off in arcs and gather back
+    // inside the tree's volume, where they sparkle into the name. Targets sit
+    // in world space around the tree's heart instead of on a flat cover plane.
     float localT = clamp((u_morph - in_text.z) / 0.55, 0.0, 1.0);
     localT = localT*localT*(3.0-2.0*localT);
     float nameW = in_text.w * localT;
+    float phaseN = in_phase / 6.2831853;
     vec3 target = u_text_center
                 + u_text_right * (in_text.x * u_text_size.x)
-                + u_text_up * (in_text.y * u_text_size.y);
-    vec3 burstDir = normalize(vec3(p.x, p.y, 0.0) + vec3(0.0, 0.0, 0.001));
-    p = mix(p, target, nameW) + burstDir * (sin(localT*3.14159265) * (0.6 + 2.4*nameW));
-    float textSize = mix(in_size, 0.045 + 0.100*pow(in_phase,1.5), nameW);
+                + u_text_up * (in_text.y * u_text_size.y)
+                + u_text_normal * ((phaseN - 0.5) * u_text_depth);
+    // A slow breath of drift keeps the letters alive, like the tree's own swing.
+    target += u_text_right * (sin(u_time*0.72 + in_phase*6.2831) * 0.05)
+            + u_text_up    * (cos(u_time*0.58 + in_text.x*4.7) * 0.04);
+    vec3 burstDir = normalize(vec3(p.x, p.y, p.z - 4.9) + vec3(0.0, 0.0, 0.001));
+    p = mix(p, target, nameW) + burstDir * (sin(localT*3.14159265) * (0.5 + 2.0*nameW));
+    float rnd = fract(sin(in_phase*12.9898 + in_text.x*78.233) * 43758.5453);
+    float textSize = mix(in_size, 0.048 + 0.115*pow(rnd,1.5), nameW);
     vec4 clip = u_mvp * vec4(p, 1.0);
     gl_Position = clip;
     float sz = textSize * u_pixel_scale / max(clip.w, 0.1);
@@ -193,10 +202,10 @@ void main() {
                          0.5 + 0.5*sin(in_text.x*3.1 + in_phase*0.7 + in_text.y*1.3));
     nameColor *= 1.0 + 0.18*sin(in_phase*17.0 + u_time*1.4);
     nameColor *= 1.0 + 0.15*smoothstep(0.92, 1.0, in_text.w);
-    nameColor *= 0.95;
+    nameColor *= 1.18;
     v_color = mix(baseColor, nameColor, nameW);
     // Everything that stays behind (snow, dust, star) recedes smoothly.
-    float ambientFade = 1.0 - 0.88*u_morph*(1.0 - min(1.0, in_text.w));
+    float ambientFade = 1.0 - 0.62*u_morph*(1.0 - min(1.0, in_text.w));
     if (kind == 9) ambientFade *= 1.0 - 0.85*u_morph;
     v_color *= ambientFade;
     v_phase = in_phase;
@@ -563,11 +572,20 @@ function buildGlyph(){
  c.width=w;c.height=h;
  ctx.clearRect(0,0,w,h);ctx.font=font;ctx.fillStyle='#fff';ctx.textAlign='center';ctx.textBaseline='middle';
  ctx.fillText(NAME,w/2,h/2);
- const px=ctx.getImageData(0,0,w,h).data,pts=[],step=2;
+ const px=ctx.getImageData(0,0,w,h).data,step=2;
+ const alpha=(x,y)=>px[((y*w+x)*4)+3];
+ const edge=[],inner=[];
  for(let y=0;y<h;y+=step)for(let x=0;x<w;x+=step){
-  if(px[(y*w+x)*4+3]>150)pts.push([(x+(Math.random()-.5)*step)/w*2-1,1-(y+(Math.random()-.5)*step)/h*2]);
+  if(alpha(x,y)<=150)continue;
+  const isEdge=[[x+step,y],[x-step,y],[x,y+step],[x,y-step]].some(([nx,ny])=>nx<0||ny<0||nx>=w||ny>=h||alpha(nx,ny)<=150);
+  const pr=[(x+(Math.random()-.5)*step)/w*2-1,1-(y+(Math.random()-.5)*step)/h*2];
+  if(isEdge)edge.push(pr); else inner.push(pr);
  }
- glyph={pts,aspect:w/h,w,h};
+ // The name is drawn as a stardust outline with a light interior sprinkle, so
+ // the letters read as sparkle the tree gives up, not as a solid lit panel.
+ const pts=edge.concat(inner.filter(()=>Math.random()<.22));
+ // Keep the brightest edge points for the final accent pass.
+ glyph={pts,aspect:w/h,w,h,edgeCount:edge.length};
 }
 function buildTextAttrs(raw){
  const count=Math.floor(raw.length/10),out=new Float32Array(count*4);
@@ -575,12 +593,17 @@ function buildTextAttrs(raw){
  const rng=new RNG(424242),pts=glyph.pts,jx=2/glyph.w,jy=2/glyph.h;
  for(let i=0;i<count;i++){
   const kind=raw[i*10+8];
-  if(MORPH_KINDS.has(kind)&&rng.rand()<.42){
+  if(MORPH_KINDS.has(kind)&&rng.rand()<.16){
    const pt=pts[(rng.rand()*pts.length)|0];
-   out[i*4]=pt[0]+(rng.rand()-.5)*2*jx;
-   out[i*4+1]=pt[1]+(rng.rand()-.5)*2*jy;
+   // Sample the outline loosely: a little scatter keeps the letters grainy and
+   // airy instead of a solid slab of light.
+   out[i*4]=pt[0]+(rng.rand()-.5)*2*jx+(rng.rand()-.5)*0.020;
+   out[i*4+1]=pt[1]+(rng.rand()-.5)*2*jy+(rng.rand()-.5)*0.016;
    out[i*4+2]=rng.between(0,.30)+.18*(.5-pt[1]*.5);
-   out[i*4+3]=rng.rand()<.86?1:rng.rand()*.55+.35;
+   // Every chosen particle travels all the way into the name; the letters stay
+   // airy because only a fraction of the tree joins them, not because some
+   // particles hang halfway and smear coloured haze across the scene.
+   out[i*4+3]=1;
   }
  }
  return out;
@@ -632,19 +655,24 @@ function setup(){
 }
 function buildQuality(){const scale=quality==='low'?(mobile?.34:.47):quality==='high'?(mobile?.80:1.30):(mobile?.57:.90);let t=performance.now();status.textContent='生成粒子中…';const raw=buildParticles(scale),count=Math.floor(raw.length/10);const text=buildTextAttrs(raw),data=new Float32Array(count*14);for(let i=0;i<count;i++){for(let k=0;k<10;k++)data[i*14+k]=raw[i*10+k];for(let k=0;k<4;k++)data[i*14+10+k]=text[i*4+k];}particleCount=count;gl.bindBuffer(gl.ARRAY_BUFFER,particleVBO);gl.bufferData(gl.ARRAY_BUFFER,data,gl.STATIC_DRAW);particleVAO=makeVAO(prog,particleVBO,14,[['in_pos',3],['in_color',3],['in_size',1],['in_phase',1],['in_kind',1],['in_speed',1],['in_text',4]]);gl.useProgram(prog);f1(prog,'u_density_normalizer',1/scale);status.textContent=`${particleCount.toLocaleString()} 粒子 · ${Math.round(performance.now()-t)} ms`;}
 function resize(){const rect=canvas.getBoundingClientRect(),dpr=Math.min(devicePixelRatio||1,mobile?1.35:1.55);let w=Math.max(1,Math.round(rect.width*dpr)),h=Math.max(1,Math.round(rect.height*dpr));let cap=mobile?1100:2000,s=Math.min(1,cap/Math.max(w,h));w=Math.max(1,Math.round(w*s));h=Math.max(1,Math.round(h*s));if(w===renderW&&h===renderH)return;canvas.width=w;canvas.height=h;renderW=w;renderH=h;targets(w,h);}
+
 function frame(now){if(!active)return;const dt=lastTs?Math.min((now-lastTs)/1000,.08):0;lastTs=now;if(!dragging.size&&auto&&morph<.02)yaw+=dt*.065;elapsed+=dt;perfSample(dt);resize();
  morph+=clamp(morphTarget-morph,-dt*2.2,dt*2.2);
  try{
   const cam=camera(renderW/renderH),mvp=cam.mvp,ps=renderH*.5/Math.tan(47*Math.PI/360),tanHalf=Math.tan(47*Math.PI/360);
-  const dtxt=12.0,tcenter=[cam.eye[0]+cam.f[0]*dtxt,cam.eye[1]+cam.f[1]*dtxt,cam.eye[2]+cam.f[2]*dtxt];
-  const visH=2*dtxt*tanHalf,visW=visH*renderW/Math.max(1,renderH),gAspect=glyph?glyph.aspect:2.5;
-  const textH=Math.min(visH*.44,visW*.94/gAspect),textW=textH*gAspect;
+  const gAspect=glyph?glyph.aspect:2.5;
+  // The name lives in the tree: centred on the tree's heart (world 0,0,4.9),
+  // sized against the tree instead of the screen, with real depth spread.
+  const ncenter=[0,0,4.9];
+  const ndepth=Math.max(1,(ncenter[0]-cam.eye[0])*cam.f[0]+(ncenter[1]-cam.eye[1])*cam.f[1]+(ncenter[2]-cam.eye[2])*cam.f[2]);
+  const nVisH=2*ndepth*tanHalf,nVisW=nVisH*renderW/Math.max(1,renderH);
+  const textW=Math.min(nVisW*.94,13.0),textH=Math.min(textW/gAspect,nVisH*.55);
   gl.enable(gl.BLEND);gl.blendFunc(gl.ONE,gl.ONE);bind(mainTarget);gl.clearColor(0,0,0,1);gl.clear(gl.COLOR_BUFFER_BIT);
-  gl.useProgram(prog);gl.uniformMatrix4fv(uniform(prog,'u_mvp'),false,mvp);f1(prog,'u_time',elapsed);f1(prog,'u_pixel_scale',ps);f1(prog,'u_morph',smooth(morph));f3(prog,'u_text_center',tcenter[0],tcenter[1],tcenter[2]);f3(prog,'u_text_right',cam.right[0],cam.right[1],cam.right[2]);f3(prog,'u_text_up',cam.up[0],cam.up[1],cam.up[2]);f2(prog,'u_text_size',textW*.5,textH*.5);gl.bindVertexArray(particleVAO);gl.drawArrays(gl.POINTS,0,particleCount);
+  gl.useProgram(prog);gl.uniformMatrix4fv(uniform(prog,'u_mvp'),false,mvp);f1(prog,'u_time',elapsed);f1(prog,'u_pixel_scale',ps);f1(prog,'u_morph',smooth(morph));f3(prog,'u_text_center',ncenter[0],ncenter[1],ncenter[2]);f3(prog,'u_text_right',cam.right[0],cam.right[1],cam.right[2]);f3(prog,'u_text_up',cam.up[0],cam.up[1],cam.up[2]);f3(prog,'u_text_normal',-cam.f[0],-cam.f[1],-cam.f[2]);f1(prog,'u_text_depth',2.4);f2(prog,'u_text_size',textW*.5,textH*.5);gl.bindVertexArray(particleVAO);gl.drawArrays(gl.POINTS,0,particleCount);
   gl.useProgram(ribbonProg);gl.uniformMatrix4fv(uniform(ribbonProg,'u_mvp'),false,mvp);f1(ribbonProg,'u_time',elapsed);f1(ribbonProg,'u_fade',1.0-.92*smooth(morph));gl.bindVertexArray(ribbonVAO);gl.drawElements(gl.TRIANGLES,ribbonCount,gl.UNSIGNED_SHORT,0);
   gl.disable(gl.BLEND);
   if(bloomReady){bind(bloomA);gl.clearColor(0,0,0,1);gl.clear(gl.COLOR_BUFFER_BIT);tex(mainTarget,0);quad(extractProg);bind(bloomB);tex(bloomA,0);gl.useProgram(blurProg);f2(blurProg,'u_step',1/bloomA.w,0);quad(blurProg);bind(bloomA);tex(bloomB,0);gl.useProgram(blurProg);f2(blurProg,'u_step',0,1/bloomA.h);quad(blurProg);}
-  bind(null);gl.clearColor(0,0,0,1);gl.clear(gl.COLOR_BUFFER_BIT);tex(mainTarget,0);tex(bloomReady?bloomA:mainTarget,1);gl.useProgram(composeProg);f1(composeProg,'u_bloom_strength',bloomReady?bloomStrength*(1.0-0.55*smooth(morph)):0);f1(composeProg,'u_exposure',exposure*(1.0-0.18*smooth(morph)));f1(composeProg,'u_aspect',renderW/renderH);quad(composeProg);
+  bind(null);gl.clearColor(0,0,0,1);gl.clear(gl.COLOR_BUFFER_BIT);tex(mainTarget,0);tex(bloomReady?bloomA:mainTarget,1);gl.useProgram(composeProg);f1(composeProg,'u_bloom_strength',bloomReady?bloomStrength*(1.0-0.72*smooth(morph)):0);f1(composeProg,'u_exposure',exposure*(1.0-0.18*smooth(morph)));f1(composeProg,'u_aspect',renderW/renderH);quad(composeProg);
   if(++frameNum===6){const e=gl.getError();if(e!==gl.NO_ERROR)console.warn('WebGL error code',e);}
  }catch(e){active=false;fail('图形渲染失败：'+e.message);return;}
  requestAnimationFrame(frame);
