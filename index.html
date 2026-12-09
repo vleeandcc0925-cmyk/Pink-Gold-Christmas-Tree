@@ -722,8 +722,8 @@ function buildParticles(q){
    const pts=ornShapes[si](1800);
    for(let k=0;k<ornRings;k++){
      const base=TAU*(si/3+0.06)+(k?Math.PI/3:0);
-     const R=mobile?rng.between(2.6,3.0):rng.between(7.4,9.4);
-     const sc=(mobile?0.9:1.8)*rng.between(.92,1.08);
+     const R=mobile?rng.between(3.0,3.5):rng.between(10.8,12.2);
+     const sc=(mobile?0.88:1.85)*rng.between(.92,1.08);
      const tint=ornTints[si];
      for(const pt of pts){
        const cc=tint.map(v=>v*rng.between(.80,1.10));
