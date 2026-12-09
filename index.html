@@ -106,6 +106,7 @@
   <select id="quality" aria-label="粒子画质"><option value="low">流畅</option><option value="medium">标准</option><option value="high">精细</option></select>
   <button id="shot" title="保存当前画面为 PNG">保存图片</button>
   <button id="full" title="切换全屏">全屏</button>
+  <button id="reset" title="回到圣诞树">复位</button>
 </div>
 <div class="hint" id="hint">拖动旋转 · 滚轮缩放 · 空格暂停 · S 保存截图</div>
 <div class="morph" id="morph" role="slider" aria-label="缩放场景：缩小后圣诞树会收成名字" aria-valuemin="0" aria-valuemax="100" aria-valuenow="0" tabindex="0">
@@ -215,7 +216,9 @@ void main() {
     // fireflies and the tree's own tips swirl around it, and the letters
     // ripple too. The effects belong to the scene instead of sitting on top.
     float ph = fract(sin(in_phase*3.71 + in_text.y*11.3) * 24634.6345);
-    float gustK = ((kind == 1 || kind == 2 || kind == 3 || kind == 7 || kind == 8 || kind == 10 || kind == 11) ? 0.32 : 1.0) * (1.0 - 0.65*nameW);
+    // The topper star is the anchor of the whole tree: the gust must not drag it
+    // around, or it reads as a glitch instead of the tree reacting to the hand.
+    float gustK = (kind == 9) ? 0.0 : ((kind == 1 || kind == 2 || kind == 3 || kind == 7 || kind == 8 || kind == 10 || kind == 11) ? 0.32 : 1.0) * (1.0 - 0.65*nameW);
     vec2 d2 = p.xy - u_pointer.xy;
     float rr = length(d2);
     float infl = smoothstep(9.5, 0.5, rr) * u_pointer_force * gustK;
@@ -223,11 +226,17 @@ void main() {
     // along a vector. The field is continuous in space, so a tiny pointer move
     // can only make particles turn a tiny bit: the dust can no longer twitch
     // back and forth between spread and reset when the mouse jitters.
-    float ang = infl * 2.4 * (0.55 + 0.9*ph);
+    // Every particle picks its own rotation direction, sideways drift and lift,
+    // so the stirred dust puffs out in many directions instead of one column.
+    float s1 = fract(sin(in_phase*12.9898 + in_text.x*78.233 + 3.17)*43758.5453);
+    float s2 = fract(sin(in_phase*4.1414 + in_text.y*33.77 + 9.13)*24634.6345);
+    float s3 = fract(sin(in_phase*7.733 + in_text.x*91.7 + 5.31)*12345.6789);
+    float ang = infl * (1.1 + 3.1*s1) * (s2 > 0.5 ? 1.0 : -0.75);
     vec2 rot = mat2(cos(ang), -sin(ang), sin(ang), cos(ang)) * d2;
     p.xy = u_pointer.xy + mix(d2, rot, clamp(infl, 0.0, 1.0));
-    p.xy += normalize(d2 + vec2(0.0001, 0.0001)) * infl * 0.6 * smoothstep(0.1, 1.4, rr);
-    p.z  += infl * (1.0 + 1.2*ph) * sin(u_time*1.1 + in_phase*2.0);
+    p.xy += infl * (vec2(s1, s2) - 0.5) * (1.8 + 3.6*s3);
+    p.xy += normalize(d2 + vec2(0.0001, 0.0001)) * infl * 0.5 * smoothstep(0.1, 1.4, rr);
+    p.z  += infl * (0.3 + 3.4*s1) * sin(u_time*1.1 + in_phase*2.0 + s2*6.2831);
     // The dust gathers into a glowing whirlpool right under the pointer, so the
     // hand visibly stirs a ring of stardust out of the scene.
     float swirl = exp(-abs(rr - 1.9)*0.85) * infl;
@@ -240,8 +249,9 @@ void main() {
         float wr = u_wave * 11.5;
         float gd = length(p.xy);
         float band = smoothstep(2.4, 0.0, abs(gd - wr)) * max(0.0, 1.0 - u_wave*0.42);
-        p.xy += (p.xy / max(gd, 0.25)) * band * (0.9 + 1.7*ph);
-        p.z  += band * (1.2 + 1.6*ph);
+        float wk = (kind == 9) ? 0.0 : 1.0;
+        p.xy += (p.xy / max(gd, 0.25)) * band * (0.9 + 1.7*ph) * wk;
+        p.z  += band * (1.2 + 1.6*ph) * wk;
     }
     // While the stardust is in flight it burns brighter and longer, so the
     // tree seems to stream into the letters.
@@ -803,6 +813,13 @@ function applyZoom(){
   morphTarget=smooth((zoomProgress()-.66)/.34);
   updateBarVisual();
 }
+function resetView(){
+  distance=defaultDistance();
+  morph=0;morphTarget=0;
+  yaw=-Math.PI/2;pitch=.43;
+  pointerAt=null;pointerHold=0;pointerForce=0;pointerS=null;
+  setBar((defaultDistance()-Z_MIN)/(Z_MAX-Z_MIN));
+}
 function setBar(t){
   barT=clamp(t,0,1);
   distance=mix(Z_MIN,Z_MAX,barT); // right of the slider = the scene shrinks
@@ -1045,6 +1062,7 @@ function bindControls(){
  $('toggle').addEventListener('click',()=>setAuto(!auto));
  $('quality').addEventListener('change',e=>{quality=e.target.value;try{if(fallbackCtx)build2DQuality();else buildQuality();}catch(err){fail(err.message);}});
  $('shot').addEventListener('click',screenshot);
+ $('reset').addEventListener('click',()=>resetView());
  $('full').addEventListener('click',async()=>{try{if(!document.fullscreenElement)await document.documentElement.requestFullscreen();else await document.exitFullscreen();}catch(e){console.warn('Fullscreen unavailable',e);}});
  // Update camera framing when the phone changes orientation. Do not require reload.
  window.addEventListener('resize',()=>{
