@@ -296,7 +296,8 @@ void main() {
         // Volume shading: the side facing the camera reads brighter, the far
         // side falls off, so the little ornaments look solid while they turn.
         baseColor *= (0.58 + 0.55*smoothstep(-1.0, 1.0, facing))
-                   * (0.90 + 0.10*sin(u_time*1.6 + in_phase*5.0));
+                   * (0.90 + 0.10*sin(u_time*1.6 + in_phase*5.0))
+                   * (1.0 - 0.78*u_morph);
     }
     if (kind == 1 || kind == 2 || kind == 8) {
         baseColor *= .48+.52*smoothstep(-.65,.65,facing);
