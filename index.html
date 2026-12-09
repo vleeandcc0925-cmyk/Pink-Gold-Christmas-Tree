@@ -65,28 +65,31 @@
     .bar #full { display:none; }
     .hint { left:50%; bottom:12px; }
   }
-  .morph { z-index:3; position:fixed; left:50%; transform:translateX(-50%); bottom:58px;
-    display:flex; flex-direction:column; align-items:center; gap:6px;
-    width:min(430px,74vw); pointer-events:none; user-select:none; -webkit-user-select:none; }
-  .morph-track { position:relative; width:100%; height:24px; cursor:pointer;
+  /* Tiny zoom slider tucked into the bottom-right corner; the scene stays the star. */
+  .morph { z-index:3; position:fixed; right:18px; bottom:46px;
+    display:flex; flex-direction:column; align-items:flex-end; gap:4px;
+    width:124px; pointer-events:none; user-select:none; -webkit-user-select:none;
+    opacity:.55; transition:opacity .3s ease; }
+  .morph:hover, .morph:focus-within, .morph.is-active { opacity:1; }
+  .morph-track { position:relative; width:100%; height:18px; cursor:pointer;
     pointer-events:auto; touch-action:none; display:flex; align-items:center; }
-  .morph-line { position:absolute; left:0; right:0; height:2px; border-radius:99px;
-    background:rgba(244,214,176,.20); box-shadow:0 0 12px rgba(248,190,224,.10); }
-  .morph-fill { position:absolute; left:0; height:2px; width:0%; border-radius:99px;
+  .morph-line { position:absolute; left:0; right:0; height:1.5px; border-radius:99px;
+    background:rgba(244,214,176,.22); }
+  .morph-fill { position:absolute; left:0; height:1.5px; width:0%; border-radius:99px;
     background:linear-gradient(90deg,#f8c9a0,#f6b8dd 55%,#ffe6a6);
-    box-shadow:0 0 10px rgba(249,196,224,.75); }
-  .morph-knob { position:absolute; left:0%; width:15px; height:15px; margin-left:-7.5px;
+    box-shadow:0 0 7px rgba(249,196,224,.55); }
+  .morph-knob { position:absolute; left:0%; width:9px; height:9px; margin-left:-4.5px;
     border-radius:50%; background:radial-gradient(circle at 34% 30%,#fff,#ffd9f1 42%,#f3b98e 100%);
-    box-shadow:0 0 12px rgba(255,214,240,.85),0 0 3px rgba(0,0,0,.7); transition:transform .15s ease; }
-  .morph-knob:active { transform:scale(1.15); }
-  .morph-label { font:10px/1.2 system-ui,-apple-system,"Segoe UI",sans-serif; letter-spacing:.16em;
-    color:rgba(251,232,214,.52); text-shadow:0 1px 3px #000; pointer-events:none; white-space:nowrap; }
+    box-shadow:0 0 7px rgba(255,214,240,.8),0 0 2px rgba(0,0,0,.7); transition:transform .15s ease; }
+  .morph-knob:active { transform:scale(1.25); }
+  .morph-label { font:9px/1.2 system-ui,-apple-system,"Segoe UI",sans-serif; letter-spacing:.2em;
+    color:rgba(251,232,214,.48); text-shadow:0 1px 3px #000; pointer-events:none; white-space:nowrap; }
   @media (max-width:680px) and (orientation:portrait) {
-    .morph { bottom:calc(env(safe-area-inset-bottom, 0px) + 88px); width:min(76vw,340px); }
-    .morph-label { font-size:9.5px; letter-spacing:.14em; }
+    .morph { right:13px; bottom:calc(env(safe-area-inset-bottom, 0px) + 96px); width:104px; opacity:.5; }
+    .morph-label { font-size:8.5px; }
   }
   @media (max-height:500px) and (orientation:landscape) {
-    .morph { bottom:40px; width:min(340px,52vw); }
+    .morph { right:14px; bottom:calc(env(safe-area-inset-bottom, 0px) + 34px); width:96px; }
   }
   @media (prefers-reduced-motion:reduce) { .bar { backdrop-filter:none; } }
 </style>
@@ -103,9 +106,9 @@
   <button id="full" title="切换全屏">全屏</button>
 </div>
 <div class="hint" id="hint">拖动旋转 · 滚轮缩放 · 空格暂停 · S 保存截图</div>
-<div class="morph" id="morph" role="slider" aria-label="从圣诞树到名字的进度条" aria-valuemin="0" aria-valuemax="100" aria-valuenow="0" tabindex="0">
+<div class="morph" id="morph" role="slider" aria-label="缩放场景：缩小后圣诞树会收成名字" aria-valuemin="0" aria-valuemax="100" aria-valuenow="0" tabindex="0">
   <div class="morph-track" id="morph-track"><div class="morph-line"></div><div class="morph-fill" id="morph-fill"></div><div class="morph-knob" id="morph-knob"></div></div>
-  <span class="morph-label" id="morph-label">拖动进度条 · 让名字浮现</span>
+  <span class="morph-label" id="morph-label">缩放</span>
 </div>
 <div class="status" id="status">初始化星河中…</div>
 <div class="sparkle">✧ Pink & Gold Galaxy ✧</div>
@@ -126,6 +129,7 @@ uniform vec3 u_text_up;
 uniform vec3 u_text_normal;
 uniform vec2 u_text_size;
 uniform float u_text_depth;
+uniform float u_point_scale;
 in vec3 in_pos;
 in vec3 in_color;
 in float in_size;
@@ -165,17 +169,23 @@ void main() {
     localT = localT*localT*(3.0-2.0*localT);
     float nameW = in_text.w * localT;
     float phaseN = in_phase / 6.2831853;
+    // Each particle takes its own slot through the slab of the letters, so the
+    // name is a thick 3D object in the tree's world instead of a flat cut-out
+    // that always faces the camera: swing the scene and you see the letters
+    // turn, their front glittering and their side walls dimmer.
+    float zSlot = fract(sin(in_phase*3.17 + in_text.y*91.7) * 24634.6345) - 0.5;
     vec3 target = u_text_center
                 + u_text_right * (in_text.x * u_text_size.x)
                 + u_text_up * (in_text.y * u_text_size.y)
-                + u_text_normal * ((phaseN - 0.5) * u_text_depth);
+                + u_text_normal * (zSlot * u_text_depth);
     // A slow breath of drift keeps the letters alive, like the tree's own swing.
     target += u_text_right * (sin(u_time*0.72 + in_phase*6.2831) * 0.05)
-            + u_text_up    * (cos(u_time*0.58 + in_text.x*4.7) * 0.04);
+            + u_text_up    * (cos(u_time*0.58 + in_text.x*4.7) * 0.04)
+            + u_text_normal* (sin(u_time*0.9 + phaseN*6.2831 + in_text.x*2.0) * 0.035);
     vec3 burstDir = normalize(vec3(p.x, p.y, p.z - 4.9) + vec3(0.0, 0.0, 0.001));
     p = mix(p, target, nameW) + burstDir * (sin(localT*3.14159265) * (0.5 + 2.0*nameW));
     float rnd = fract(sin(in_phase*12.9898 + in_text.x*78.233) * 43758.5453);
-    float textSize = mix(in_size, 0.048 + 0.115*pow(rnd,1.5), nameW);
+    float textSize = mix(in_size, (0.048 + 0.115*pow(rnd,1.5)) * u_point_scale, nameW);
     vec4 clip = u_mvp * vec4(p, 1.0);
     gl_Position = clip;
     float sz = textSize * u_pixel_scale / max(clip.w, 0.1);
@@ -202,7 +212,7 @@ void main() {
                          0.5 + 0.5*sin(in_text.x*3.1 + in_phase*0.7 + in_text.y*1.3));
     nameColor *= 1.0 + 0.18*sin(in_phase*17.0 + u_time*1.4);
     nameColor *= 1.0 + 0.15*smoothstep(0.92, 1.0, in_text.w);
-    nameColor *= 1.18;
+    nameColor *= 1.45 * (0.72 + 0.56*(zSlot + 0.5));
     v_color = mix(baseColor, nameColor, nameW);
     // Everything that stays behind (snow, dust, star) recedes smoothly.
     float ambientFade = 1.0 - 0.62*u_morph*(1.0 - min(1.0, in_text.w));
@@ -494,7 +504,7 @@ const isPortraitPhone=()=>mobile&&innerHeight>innerWidth*1.1;
 const defaultDistance=()=>isPortraitPhone()?20.7:(mobile?19.8:23);
 distance=defaultDistance();
 let lastPortrait=isPortraitPhone();
-quality=mobile?(Math.min(innerWidth,innerHeight)<650?'low':'medium'):'medium'; $('quality').value=quality; $('hint').textContent=mobile?'单指旋转 · 拖动进度条看惊喜 · 底栏保存图片':'拖动旋转 · 滚轮缩放 · 拖动进度条看惊喜 · S 保存截图';
+quality=mobile?(Math.min(innerWidth,innerHeight)<650?'low':'medium'):'medium'; $('quality').value=quality; $('hint').textContent=mobile?'单指旋转 · 双指缩小看惊喜 · 底栏保存图片':'拖动旋转 · 滚轮缩放 · 拉右下角进度条缩小看惊喜 · S 保存截图';
 // Progressive fallback: if a phone GPU cannot hold ~20 fps right after load, drop to the smooth preset once.
 let perfFrames=0,perfTime=0,perfAdjusted=false;
 function perfSample(dt){if(perfAdjusted||quality==='low'||!mobile||!(dt>0))return;perfFrames++;perfTime+=dt;if(perfFrames<90)return;perfAdjusted=true;if(perfTime/perfFrames>.05){quality='low';$('quality').value=quality;try{buildQuality();}catch(e){console.warn('Auto quality fallback failed',e);}}}
@@ -563,6 +573,7 @@ function matrix(aspect){return camera(aspect).mvp;}
 // Reveal slider text: change this to whatever name you want written in the stars.
 const NAME='刘佳丽';
 let morph=0,morphTarget=0,glyph=null;
+let namePresented=false,lastCamInput=0; // 3D name: fixed world object + camera presentation
 const MORPH_KINDS=new Set([0,1,2,3,7,8,10,11,13,14]);
 function buildGlyph(){
  const c=document.createElement('canvas'),ctx=c.getContext('2d',{willReadFrequently:true});
@@ -583,7 +594,7 @@ function buildGlyph(){
  }
  // The name is drawn as a stardust outline with a light interior sprinkle, so
  // the letters read as sparkle the tree gives up, not as a solid lit panel.
- const pts=edge.concat(inner.filter(()=>Math.random()<.22));
+ const pts=edge.concat(inner.filter(()=>Math.random()<.45));
  // Keep the brightest edge points for the final accent pass.
  glyph={pts,aspect:w/h,w,h,edgeCount:edge.length};
 }
@@ -593,7 +604,7 @@ function buildTextAttrs(raw){
  const rng=new RNG(424242),pts=glyph.pts,jx=2/glyph.w,jy=2/glyph.h;
  for(let i=0;i<count;i++){
   const kind=raw[i*10+8];
-  if(MORPH_KINDS.has(kind)&&rng.rand()<.16){
+  if(MORPH_KINDS.has(kind)&&rng.rand()<.24){
    const pt=pts[(rng.rand()*pts.length)|0];
    // Sample the outline loosely: a little scatter keeps the letters grainy and
    // airy instead of a solid slab of light.
@@ -609,16 +620,30 @@ function buildTextAttrs(raw){
  return out;
 }
 const morphEl=$('morph'),trackEl=$('morph-track'),fillEl=$('morph-fill'),knobEl=$('morph-knob'),labelEl=$('morph-label');
+const Z_MIN=13.0,Z_MAX=29.0; // camera distance range driven by the little corner slider
 let barT=0;
-function setBar(t){
-  barT=clamp(t,0,1);
-  // The name only condenses in the last two thirds of the travel.
-  morphTarget=smooth((barT-.34)/.66);
-  const pct=barT*100;
+function zoomProgress(){return clamp((distance-Z_MIN)/(Z_MAX-Z_MIN),0,1);}
+function updateBarVisual(){
+  const p=zoomProgress();barT=p;
+  const pct=p*100;
   fillEl.style.width=pct.toFixed(2)+'%';
   knobEl.style.left=pct.toFixed(2)+'%';
   morphEl.setAttribute('aria-valuenow',Math.round(pct));
-  labelEl.textContent=barT<.04?'拖动进度条 · 让名字浮现':barT<.96?'继续拉 · 名字正在浮现':'拉满 · 保存这张图';
+  labelEl.textContent=p<.72?'缩放 · 向右缩小看惊喜':(p<.985?'继续缩小 · 树正在收成名字':'缩小到底 · 保存这张图');
+}
+function applyZoom(){
+  // The corner slide is a zoom control. Shrinking the scene (zooming out, the
+  // same as a two-finger pinch-in) is what pulls the particles out of the tree
+  // and gathers them into the name.
+  morphTarget=smooth((zoomProgress()-.66)/.34);
+  updateBarVisual();
+}
+function setBar(t){
+  barT=clamp(t,0,1);
+  distance=mix(Z_MIN,Z_MAX,barT); // right of the slider = the scene shrinks
+  applyZoom();
+  morphEl.classList.add('is-active');
+  clearTimeout(setBar._t);setBar._t=setTimeout(()=>morphEl.classList.remove('is-active'),1400);
 }
 function barFromEvent(e){const r=trackEl.getBoundingClientRect();return (e.clientX-r.left)/Math.max(1,r.width);}
 function bindMorphBar(){
@@ -628,7 +653,7 @@ function bindMorphBar(){
   const end=()=>{drag=false;};
   trackEl.addEventListener('pointerup',end);trackEl.addEventListener('pointercancel',end);
   morphEl.addEventListener('keydown',e=>{if(e.key==='ArrowRight'||e.key==='ArrowUp'){setBar(barT+.06);e.preventDefault();}else if(e.key==='ArrowLeft'||e.key==='ArrowDown'){setBar(barT-.06);e.preventDefault();}});
-  setBar(0);
+  setBar((defaultDistance()-Z_MIN)/(Z_MAX-Z_MIN));
 }
 function setup(){
  gl=canvas.getContext('webgl2',{alpha:false,antialias:false,depth:false,stencil:false,premultipliedAlpha:false,preserveDrawingBuffer:true,powerPreference:'high-performance'});
@@ -658,6 +683,18 @@ function resize(){const rect=canvas.getBoundingClientRect(),dpr=Math.min(deviceP
 
 function frame(now){if(!active)return;const dt=lastTs?Math.min((now-lastTs)/1000,.08):0;lastTs=now;if(!dragging.size&&auto&&morph<.02)yaw+=dt*.065;elapsed+=dt;perfSample(dt);resize();
  morph+=clamp(morphTarget-morph,-dt*2.2,dt*2.2);
+  // While the name is forming, drift the camera round to the presentation angle
+  // once, so the visitor first sees the letters face-on and can then drag the
+  // scene to inspect the 3D thickness from any side. A fresh camera drag pauses
+  // the presentation instead of fighting the visitor.
+  if(morph<.02)namePresented=false;
+  if(morphTarget>.5&&!namePresented&&!dragging.size&&performance.now()-lastCamInput>1200){
+    const targetYaw=-Math.PI/2+.12;
+    let dy=((targetYaw-yaw+Math.PI)%(2*Math.PI)+2*Math.PI)%(2*Math.PI)-Math.PI;
+    yaw+=dy*Math.min(1,dt*1.9);
+    pitch+=(.40-pitch)*Math.min(1,dt*1.9);
+    if(Math.abs(dy)<.02&&Math.abs(pitch-.40)<.02)namePresented=true;
+  }
  try{
   const cam=camera(renderW/renderH),mvp=cam.mvp,ps=renderH*.5/Math.tan(47*Math.PI/360),tanHalf=Math.tan(47*Math.PI/360);
   const gAspect=glyph?glyph.aspect:2.5;
@@ -666,13 +703,22 @@ function frame(now){if(!active)return;const dt=lastTs?Math.min((now-lastTs)/1000
   const ncenter=[0,0,4.9];
   const ndepth=Math.max(1,(ncenter[0]-cam.eye[0])*cam.f[0]+(ncenter[1]-cam.eye[1])*cam.f[1]+(ncenter[2]-cam.eye[2])*cam.f[2]);
   const nVisH=2*ndepth*tanHalf,nVisW=nVisH*renderW/Math.max(1,renderH);
-  const textW=Math.min(nVisW*.94,13.0),textH=Math.min(textW/gAspect,nVisH*.55);
+  // The letters are sized against the view, not the tree, so shrinking the
+  // scene makes the tree recede while the name keeps its readable size.
+  const textW=Math.min(nVisW*(mobile?0.80:0.58),mobile?340:900),textH=Math.min(textW/gAspect,nVisH*.55);
   gl.enable(gl.BLEND);gl.blendFunc(gl.ONE,gl.ONE);bind(mainTarget);gl.clearColor(0,0,0,1);gl.clear(gl.COLOR_BUFFER_BIT);
-  gl.useProgram(prog);gl.uniformMatrix4fv(uniform(prog,'u_mvp'),false,mvp);f1(prog,'u_time',elapsed);f1(prog,'u_pixel_scale',ps);f1(prog,'u_morph',smooth(morph));f3(prog,'u_text_center',ncenter[0],ncenter[1],ncenter[2]);f3(prog,'u_text_right',cam.right[0],cam.right[1],cam.right[2]);f3(prog,'u_text_up',cam.up[0],cam.up[1],cam.up[2]);f3(prog,'u_text_normal',-cam.f[0],-cam.f[1],-cam.f[2]);f1(prog,'u_text_depth',2.4);f2(prog,'u_text_size',textW*.5,textH*.5);gl.bindVertexArray(particleVAO);gl.drawArrays(gl.POINTS,0,particleCount);
+  gl.useProgram(prog);gl.uniformMatrix4fv(uniform(prog,'u_mvp'),false,mvp);f1(prog,'u_time',elapsed);f1(prog,'u_pixel_scale',ps);f1(prog,'u_morph',smooth(morph));f3(prog,'u_text_center',ncenter[0],ncenter[1],ncenter[2]);const nameSp=Math.sin(.43),nameCp=Math.cos(.43);
+  // Turn the letter slab a little around its vertical axis (with a slow sway):
+  // from the front you now see its extruded side, not a flat sheet.
+  const nameSk=.18+.07*Math.sin(elapsed*.38),nameSc=Math.cos(nameSk),nameSs=Math.sin(nameSk);
+  f3(prog,'u_text_right',nameSc,0,-nameSs);
+  f3(prog,'u_text_up',nameCp*nameSs,nameSp,nameCp*nameSc);
+  f3(prog,'u_text_normal',nameSp*nameSs,-nameCp,nameSp*nameSc);
+  f1(prog,'u_text_depth',1.85);f1(prog,'u_point_scale',clamp(distance/22.7,1.0,1.7));f2(prog,'u_text_size',textW*.5,textH*.5);gl.bindVertexArray(particleVAO);gl.drawArrays(gl.POINTS,0,particleCount);
   gl.useProgram(ribbonProg);gl.uniformMatrix4fv(uniform(ribbonProg,'u_mvp'),false,mvp);f1(ribbonProg,'u_time',elapsed);f1(ribbonProg,'u_fade',1.0-.92*smooth(morph));gl.bindVertexArray(ribbonVAO);gl.drawElements(gl.TRIANGLES,ribbonCount,gl.UNSIGNED_SHORT,0);
   gl.disable(gl.BLEND);
   if(bloomReady){bind(bloomA);gl.clearColor(0,0,0,1);gl.clear(gl.COLOR_BUFFER_BIT);tex(mainTarget,0);quad(extractProg);bind(bloomB);tex(bloomA,0);gl.useProgram(blurProg);f2(blurProg,'u_step',1/bloomA.w,0);quad(blurProg);bind(bloomA);tex(bloomB,0);gl.useProgram(blurProg);f2(blurProg,'u_step',0,1/bloomA.h);quad(blurProg);}
-  bind(null);gl.clearColor(0,0,0,1);gl.clear(gl.COLOR_BUFFER_BIT);tex(mainTarget,0);tex(bloomReady?bloomA:mainTarget,1);gl.useProgram(composeProg);f1(composeProg,'u_bloom_strength',bloomReady?bloomStrength*(1.0-0.72*smooth(morph)):0);f1(composeProg,'u_exposure',exposure*(1.0-0.18*smooth(morph)));f1(composeProg,'u_aspect',renderW/renderH);quad(composeProg);
+  bind(null);gl.clearColor(0,0,0,1);gl.clear(gl.COLOR_BUFFER_BIT);tex(mainTarget,0);tex(bloomReady?bloomA:mainTarget,1);gl.useProgram(composeProg);f1(composeProg,'u_bloom_strength',bloomReady?bloomStrength*(1.0-0.45*smooth(morph)):0);f1(composeProg,'u_exposure',exposure*(1.0-0.08*smooth(morph)));f1(composeProg,'u_aspect',renderW/renderH);quad(composeProg);
   if(++frameNum===6){const e=gl.getError();if(e!==gl.NO_ERROR)console.warn('WebGL error code',e);}
  }catch(e){active=false;fail('图形渲染失败：'+e.message);return;}
  requestAnimationFrame(frame);
@@ -710,7 +756,7 @@ function start2D(){
  fallbackSprites=[fallbackSprite([255,207,113]),fallbackSprite([247,169,225]),fallbackSprite([250,238,245])];
  const r=new RNG(224422);fallbackStars=Array.from({length:mobile?500:850},()=>({x:r.rand(),y:r.rand(),s:r.between(.3,1.8),a:r.between(.1,.65),p:r.between(0,TAU),gold:r.rand()>.4}));
  renderW=renderH=0;build2DQuality();resize2D();
- $('hint').textContent=mobile?'单指旋转 · 双指缩放':'拖动旋转 · 滚轮缩放';
+ $('hint').textContent=mobile?'单指旋转 · 双指缩小看惊喜':'拖动旋转 · 向右缩小看惊喜';
 }
 function resize2D(){
  // Render at a higher backing resolution on Retina phones.
@@ -815,10 +861,10 @@ function bindControls(){
     const portrait=isPortraitPhone();
     if(portrait!==lastPortrait){lastPortrait=portrait;distance=defaultDistance();lastTs=0;}
  });
- canvas.addEventListener('pointerdown',e=>{try{canvas.setPointerCapture(e.pointerId);}catch(_){}dragging.set(e.pointerId,[e.clientX,e.clientY]);if(dragging.size===2){let pts=[...dragging.values()];lastDist=Math.hypot(pts[0][0]-pts[1][0],pts[0][1]-pts[1][1]);}});
- canvas.addEventListener('pointermove',e=>{if(!dragging.has(e.pointerId))return;let p=dragging.get(e.pointerId),dx=e.clientX-p[0],dy=e.clientY-p[1];dragging.set(e.pointerId,[e.clientX,e.clientY]);if(dragging.size===1){yaw-=dx*.006;pitch=clamp(pitch+dy*.0045,-.08,1.12);}else if(dragging.size===2){let pts=[...dragging.values()],d=Math.hypot(pts[0][0]-pts[1][0],pts[0][1]-pts[1][1]);if(lastDist)distance=clamp(distance+(lastDist-d)*.045,13,36);lastDist=d;}});
+ canvas.addEventListener('pointerdown',e=>{lastCamInput=performance.now();try{canvas.setPointerCapture(e.pointerId);}catch(_){}dragging.set(e.pointerId,[e.clientX,e.clientY]);if(dragging.size===2){let pts=[...dragging.values()];lastDist=Math.hypot(pts[0][0]-pts[1][0],pts[0][1]-pts[1][1]);}});
+ canvas.addEventListener('pointermove',e=>{if(!dragging.has(e.pointerId))return;lastCamInput=performance.now();let p=dragging.get(e.pointerId),dx=e.clientX-p[0],dy=e.clientY-p[1];dragging.set(e.pointerId,[e.clientX,e.clientY]);if(dragging.size===1){yaw-=dx*.006;pitch=clamp(pitch+dy*.0045,-.08,1.12);}else if(dragging.size===2){let pts=[...dragging.values()],d=Math.hypot(pts[0][0]-pts[1][0],pts[0][1]-pts[1][1]);if(lastDist){distance=clamp(distance+(lastDist-d)*.045,Z_MIN,Z_MAX);applyZoom();}lastDist=d;}});
  const release=e=>{dragging.delete(e.pointerId);if(dragging.size<2)lastDist=0;};canvas.addEventListener('pointerup',release);canvas.addEventListener('pointercancel',release);canvas.addEventListener('lostpointercapture',release);
- canvas.addEventListener('wheel',e=>{e.preventDefault();distance=clamp(distance+e.deltaY*.013,13,36);},{passive:false});
+ canvas.addEventListener('wheel',e=>{e.preventDefault();lastCamInput=performance.now();distance=clamp(distance+e.deltaY*.013,Z_MIN,Z_MAX);applyZoom();},{passive:false});
  document.addEventListener('keydown',e=>{if(['SELECT','BUTTON','INPUT','TEXTAREA'].includes(document.activeElement?.tagName))return;if(e.code==='Space'){e.preventDefault();setAuto(!auto);}else if(e.key==='s'||e.key==='S')screenshot();else if(e.key==='r'||e.key==='R'){yaw=-Math.PI/2;pitch=.43;distance=defaultDistance();morph=0;setBar(0);}else if(e.key==='+'||e.key==='=')exposure=clamp(exposure+.08,.2,1.5);else if(e.key==='-')exposure=clamp(exposure-.08,.2,1.5);else if(e.key==='[')bloomStrength=clamp(bloomStrength-.06,0,1);else if(e.key===']')bloomStrength=clamp(bloomStrength+.06,0,1);});
  bindMorphBar();
  canvas.addEventListener('webglcontextlost',e=>{e.preventDefault();active=false;fail('图形上下文丢失。请刷新页面重新载入。');});

@@ -79,32 +79,36 @@ fallback). Open it in any browser, or use the GitHub Pages build:
   seconds, and auto quality fallback drops to the light preset once if a phone
   cannot hold ~20 fps.
 
-### The reveal slider
+### The zoom reveal
 
-A slim slider sits at the bottom of the page and can be dragged back and forth:
+The camera distance is the reveal control:
 
-- Left end: the tree as usual. Pull it right and the tree's own particles lift
-  off in arcs, drift through the tree's volume and sparkle into the name "刘佳丽"
-  — the name sits *inside* the scene (it is built from the tree points in
-  world space, with real depth, not pasted as a flat cover title). The ribbon
-  and the star fade out, while the rest of the tree stays faintly visible
-  behind the letters. Pull it back and the tree reforms.
-- The letters are deliberately sparse: only a fraction of the particles join the
-  name (outline sampling plus occasional interior points), so the name reads as
-  dust the tree gives up rather than as a solid lit slab.
-- Save a picture with the slider at the right end to get a shareable
-  name-in-the-tree poster (the exported PNG never contains the UI).
-- Keyboard: arrow keys nudge the slider, `R` resets it, `S` saves a picture.
+- Two-finger pinch-in (phones) or scrolling out / wheel-down (desktop) pulls the
+  camera back. Past the normal framing the tree's own particles lift off, drift
+  through the tree volume and gather into the name 刘佳丽.
+- The name is a real 3D object in the scene, not a cover title: an extruded letter
+  slab built from the tree's particles (fixed world basis, per-particle depth slot,
+  front faces brighter). The slab is tilted a little and sways slowly, so you can see
+  its thickness from the front — and when you drag the scene, the letters turn with it.
+- A slim zoom slider sits in the bottom-right corner for people who prefer dragging
+  (and for screen recording). It drives the same camera distance as the gesture.
+  It stays small and fades until touched, so the scene keeps the stage.
+- Pull back in (pinch-out / slider left) and the name dissolves while the tree reforms.
+- The ribbon and the star fade out while the name exists; the rest of the tree stays
+  faintly visible behind the letters.
+- 保存图片 / Save picture exports the current frame plus the calligraphy title, never
+  the UI.
 
 ### Knobs
 
 - Name: `const NAME='刘佳丽'` next to the `pinch-to-name morph` comment (2-4 CJK
   characters read best).
-- Reveal timing: `setBar()` maps slider travel onto `morphTarget`; the
-  `smooth((barT-.34)/.66)` curve keeps the tree untouched for the first third
-  of the travel.
-- Title text: search `Merry Christmas` in `index.html` — one in the DOM, one in
-  the export canvas code.
+- Reveal timing: `applyZoom()` maps camera distance onto `morphTarget` with
+  `smooth((zoomProgress()-.66)/.34)`, and the slider range is `Z_MIN=13` / `Z_MAX=29`.
+- 3D thickness / tilt: `u_text_depth` (1.85) in the particle uniform block and the
+  `nameSk` slab tilt (`0.18 + 0.07*sin`) just above it.
+- Title text: search `Merry Christmas` in `index.html` — one in the DOM, one in the
+  export canvas code.
 - Palette: `palette` and `buildParticles()` in `index.html`.
-- Camera: `defaultDistance()`, `targetZ` inside `matrix()`, and
-  `HEIGHT` / `TURNS` / `BASE_R` near the top of the script.
+- Camera: `defaultDistance()`, `targetZ` inside `matrix()`, and `HEIGHT` / `TURNS` /
+  `BASE_R` near the top of the script.
