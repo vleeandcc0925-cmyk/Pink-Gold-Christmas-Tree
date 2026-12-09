@@ -125,3 +125,25 @@ The camera distance is the reveal control:
 - Palette: `palette` and `buildParticles()` in `index.html`.
 - Camera: `defaultDistance()`, `targetZ` inside `matrix()`, and `HEIGHT` / `TURNS` /
   `BASE_R` near the top of the script.
+
+### v6 - hand-lettered name and a scene that answers you
+
+- The name is now drawn from the hand-lettered mark supplied for this page
+  (`NAME_MARK`, an embedded alpha PNG) instead of a font silhouette, so the
+  letters keep the brush strokes. The old font path stays as the fallback while
+  the image decodes.
+- The effects are part of the set rather than a layer on top:
+  - **pointer gust** - dragging or moving the cursor stirs the snow, floor dust
+    and fireflies into a slow whirlpool under the pointer, with a stardust aura
+    and ripple in the composite pass;
+  - **reveal shockwave** - when the zoom passes the reveal threshold one ring of
+    energy rolls across the floor, lifting snow and flaring the tree;
+  - **breathing set** - a very slow global breath makes the whole scene expand
+    and contract, and the fireflies pulse with it;
+  - **stardust flight** - while the particles travel from the tree into the
+    letters they burn brighter and longer, so the tree visibly streams into the
+    name;
+  - **ornaments react** - the star, gift and bell keep orbiting, leaning with the
+    pointer gust.
+- `shots/cdp-scene.mjs`, `cdp-pointer.mjs` and `cdp-frames.mjs` are the QA
+  harnesses used to capture the stills and the demo GIFs.
