@@ -88,11 +88,19 @@ The camera distance is the reveal control:
   through the tree volume and gather into the name 刘佳丽.
 - The name is a real 3D object in the scene, not a cover title: an extruded letter
   slab built from the tree's particles (fixed world basis, per-particle depth slot,
-  front faces brighter). The slab is tilted a little and sways slowly, so you can see
-  its thickness from the front — and when you drag the scene, the letters turn with it.
+  front faces brighter). It stays upright — no skew — and turns with the scene when you
+  drag the view.
+- The letters use **Smiley Sans / 得意黑** (an open-source display typeface by
+  atelier-anchor, SIL OFL). Only the three glyphs are embedded, as a ~3 KB base64
+  subset, so the page stays a single dependency-free file.
+- While the name is out, two extra particle effects wake up:
+  - **(C) fireflies** — a field of slow drifting, breathing motes with depth-of-field
+    bokeh, scattered through the whole scene all the time.
+  - **(D) ornaments** — small particle-built decorations (a five-point star, a gift
+    box, a bell) orbit the letters on a tilted 3D ring, each shape made of a few
+    thousand points and fading in with the name.
 - A slim zoom slider sits in the bottom-right corner for people who prefer dragging
   (and for screen recording). It drives the same camera distance as the gesture.
-  It stays small and fades until touched, so the scene keeps the stage.
 - Pull back in (pinch-out / slider left) and the name dissolves while the tree reforms.
 - The ribbon and the star fade out while the name exists; the rest of the tree stays
   faintly visible behind the letters.
@@ -105,8 +113,13 @@ The camera distance is the reveal control:
   characters read best).
 - Reveal timing: `applyZoom()` maps camera distance onto `morphTarget` with
   `smooth((zoomProgress()-.66)/.34)`, and the slider range is `Z_MIN=13` / `Z_MAX=29`.
-- 3D thickness / tilt: `u_text_depth` (1.85) in the particle uniform block and the
-  `nameSk` slab tilt (`0.18 + 0.07*sin`) just above it.
+- 3D thickness: `u_text_depth` (1.4) in the particle uniform block; the slab is
+  upright, no skew.
+- Effects: firefly group (`n(13000)`, kind 16) and ornament group
+  (`starPoints`/`giftPoints`/`bellPoints`, kind 17) at the end of `buildParticles()`;
+  their glow profiles live in `PARTICLE_FS` (`v_kind == 16` / `17`).
+- Name font: the `@font-face` for `SmileySans` at the top of `<style>` (base64 subset
+  of Smiley Sans; swap the data URL to change it).
 - Title text: search `Merry Christmas` in `index.html` — one in the DOM, one in the
   export canvas code.
 - Palette: `palette` and `buildParticles()` in `index.html`.
