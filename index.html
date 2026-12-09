@@ -93,7 +93,31 @@
   @media (max-height:500px) and (orientation:landscape) {
     .morph { right:14px; bottom:calc(env(safe-area-inset-bottom, 0px) + 34px); width:96px; }
   }
-  @media (prefers-reduced-motion:reduce) { .bar { backdrop-filter:none; } }
+  /* Landscape viewing option: one tap tries fullscreen + orientation lock; when
+     the browser will not allow it (iOS Safari), ask the visitor to turn the phone. */
+  #land { display:none; }
+  @media (max-width:680px) { #land { display:inline-flex; } }
+  @media (orientation:landscape) { #land { display:none; } }
+  .rotate-hint { z-index:60; position:fixed; inset:0; display:none;
+    align-items:center; justify-content:center; text-align:center;
+    background:rgba(8,4,11,.84); backdrop-filter:blur(4px); -webkit-backdrop-filter:blur(4px); }
+  .rotate-hint.on { display:flex; }
+  .rh-card { display:flex; flex-direction:column; align-items:center; gap:13px;
+    padding:24px 28px; border:1px solid rgba(244,210,173,.25); border-radius:20px;
+    background:rgba(22,13,26,.92); box-shadow:0 18px 50px rgba(0,0,0,.5); }
+  .rh-icon { width:72px; height:42px; border:2px solid #f5d3ab; border-radius:9px;
+    position:relative; animation:rhturn 2.4s ease-in-out infinite; }
+  .rh-icon::after { content:""; position:absolute; left:50%; bottom:3px; width:16px; height:2px;
+    margin-left:-8px; border-radius:2px; background:#f5d3ab; opacity:.7; }
+  @keyframes rhturn { 0%,22%{transform:rotate(0)} 55%,100%{transform:rotate(90deg)} }
+  .rh-card p { margin:0; font:14px/1.65 system-ui,-apple-system,"Segoe UI",sans-serif;
+    letter-spacing:.08em; color:#f6e3d2; }
+  .rh-card small { display:block; margin-top:5px; font-size:11px; letter-spacing:.06em;
+    color:rgba(246,227,210,.55); }
+  #rotate-close { margin-top:2px; min-height:36px; padding:0 16px; font-size:12px; cursor:pointer;
+    color:#f6e3d2; background:rgba(255,220,190,.10); border:1px solid rgba(244,210,173,.3);
+    border-radius:999px; }
+  @media (prefers-reduced-motion:reduce) { .bar { backdrop-filter:none; } .rh-icon { animation:none; } }
 </style>
 </head>
 <body>
@@ -107,11 +131,19 @@
   <button id="shot" title="保存当前画面为 PNG">保存图片</button>
   <button id="full" title="切换全屏">全屏</button>
   <button id="reset" title="回到圣诞树">复位</button>
+  <button id="land" title="横屏全屏观看">横屏</button>
 </div>
 <div class="hint" id="hint">拖动旋转 · 滚轮缩放 · 空格暂停 · S 保存截图</div>
 <div class="morph" id="morph" role="slider" aria-label="缩放场景：缩小后圣诞树会收成名字" aria-valuemin="0" aria-valuemax="100" aria-valuenow="0" tabindex="0">
   <div class="morph-track" id="morph-track"><div class="morph-line"></div><div class="morph-fill" id="morph-fill"></div><div class="morph-knob" id="morph-knob"></div></div>
   <span class="morph-label" id="morph-label">缩放</span>
+</div>
+<div class="rotate-hint" id="rotate-hint" role="dialog" aria-label="横屏观看提示">
+  <div class="rh-card">
+    <div class="rh-icon" aria-hidden="true"></div>
+    <p>把手机横过来<small>全屏欣赏星河里的名字</small></p>
+    <button id="rotate-close">继续竖屏</button>
+  </div>
 </div>
 <div class="status" id="status">初始化星河中…</div>
 <div class="sparkle">✧ Pink & Gold Galaxy ✧</div>
@@ -1084,10 +1116,30 @@ function bindControls(){
  $('shot').addEventListener('click',screenshot);
  $('reset').addEventListener('click',()=>resetView());
  $('full').addEventListener('click',async()=>{try{if(!document.fullscreenElement)await document.documentElement.requestFullscreen();else await document.exitFullscreen();}catch(e){console.warn('Fullscreen unavailable',e);}});
+ // Landscape viewing option for phones.
+ let rotateOn=false;
+ async function enterLandscape(){
+   rotateOn=true;
+   try{ if(!document.fullscreenElement&&document.documentElement.requestFullscreen) await document.documentElement.requestFullscreen(); }catch(e){}
+   try{ if(screen.orientation&&screen.orientation.lock) await screen.orientation.lock('landscape'); }catch(e){}
+   if(!isPortraitPhone()){ rotateOn=false; return; }
+   $('land').textContent='竖屏';
+   $('rotate-hint').classList.add('on');
+ }
+ function exitLandscape(){
+   rotateOn=false;
+   $('rotate-hint').classList.remove('on');
+   $('land').textContent='横屏';
+   try{ if(document.fullscreenElement) document.exitFullscreen(); }catch(e){}
+   try{ if(screen.orientation&&screen.orientation.unlock) screen.orientation.unlock(); }catch(e){}
+ }
+ $('land').addEventListener('click',()=>{ rotateOn?exitLandscape():enterLandscape(); });
+ $('rotate-close').addEventListener('click',exitLandscape);
  // Update camera framing when the phone changes orientation. Do not require reload.
  window.addEventListener('resize',()=>{
     const portrait=isPortraitPhone();
     if(portrait!==lastPortrait){lastPortrait=portrait;distance=defaultDistance();lastTs=0;}
+    if(!portrait&&rotateOn){rotateOn=false;$('rotate-hint').classList.remove('on');$('land').textContent='横屏';}
  });
  canvas.addEventListener('pointerdown',e=>{lastCamInput=performance.now();try{canvas.setPointerCapture(e.pointerId);}catch(_){}dragging.set(e.pointerId,[e.clientX,e.clientY]);if(dragging.size===2){let pts=[...dragging.values()];lastDist=Math.hypot(pts[0][0]-pts[1][0],pts[0][1]-pts[1][1]);}});
  canvas.addEventListener('pointermove',e=>{pointerAt=[e.clientX,e.clientY];pointerHold=.5;});
