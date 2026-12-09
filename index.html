@@ -215,19 +215,23 @@ void main() {
     // fireflies and the tree's own tips swirl around it, and the letters
     // ripple too. The effects belong to the scene instead of sitting on top.
     float ph = fract(sin(in_phase*3.71 + in_text.y*11.3) * 24634.6345);
-    float gustK = (kind == 1 || kind == 2 || kind == 3 || kind == 7 || kind == 8 || kind == 10 || kind == 11) ? 0.32 : 1.0;
-    float infl = smoothstep(9.5, 0.5, length(p - u_pointer)) * u_pointer_force * gustK;
+    float gustK = ((kind == 1 || kind == 2 || kind == 3 || kind == 7 || kind == 8 || kind == 10 || kind == 11) ? 0.32 : 1.0) * (1.0 - 0.65*nameW);
     vec2 d2 = p.xy - u_pointer.xy;
-    vec2 tang = vec2(-d2.y, d2.x) / max(length(d2), 0.35);
-    p.xy += tang * infl * (2.4 + 2.8*ph) * (0.4 + 0.6*sin(u_time*0.8 + in_phase));
-    p.xy += normalize(d2 + vec2(0.0001, 0.0001)) * infl * 1.5;
-    p.z  += infl * (1.1 + 1.3*ph) * sin(u_time*1.1 + in_phase*2.0);
+    float rr = length(d2);
+    float infl = smoothstep(9.5, 0.5, rr) * u_pointer_force * gustK;
+    // Rotate each particle's offset around the pointer instead of pushing it
+    // along a vector. The field is continuous in space, so a tiny pointer move
+    // can only make particles turn a tiny bit: the dust can no longer twitch
+    // back and forth between spread and reset when the mouse jitters.
+    float ang = infl * 2.4 * (0.55 + 0.9*ph);
+    vec2 rot = mat2(cos(ang), -sin(ang), sin(ang), cos(ang)) * d2;
+    p.xy = u_pointer.xy + mix(d2, rot, clamp(infl, 0.0, 1.0));
+    p.xy += normalize(d2 + vec2(0.0001, 0.0001)) * infl * 0.6 * smoothstep(0.1, 1.4, rr);
+    p.z  += infl * (1.0 + 1.2*ph) * sin(u_time*1.1 + in_phase*2.0);
     // The dust gathers into a glowing whirlpool right under the pointer, so the
     // hand visibly stirs a ring of stardust out of the scene.
-    float dpr = length(p.xy - u_pointer.xy);
-    float swirl = exp(-abs(dpr - 1.9)*0.85) * infl;
-    p.xy += tang * swirl * 3.2;
-    p.z  += swirl * 0.9 * sin(u_time*1.7 + in_phase*3.0);
+    float swirl = exp(-abs(rr - 1.9)*0.85) * infl;
+    p.z  += swirl * 0.8 * sin(u_time*1.7 + in_phase*3.0);
     // A slow breath runs through the set, as if the whole scene were alive.
     p.xy *= 1.0 + (kind == 9 ? 0.0 : 0.006) * u_breath;
     // The reveal sends one ring of energy across the floor: it lifts the snow,
@@ -725,7 +729,7 @@ const NAME='刘佳丽';
 const NAME_MARK='data:image/png;base64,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';
 let morph=0,morphTarget=0,glyph=null;
 let namePresented=false,lastCamInput=0; // 3D name: fixed world object + camera presentation
-let pointerAt=null,pointerForce=0,waveAge=-1,waveArmed=true; // pointer gust + reveal shockwave
+let pointerAt=null,pointerForce=0,pointerHold=0,pointerS=null,waveAge=-1,waveArmed=true; // pointer gust + reveal shockwave
 const MORPH_KINDS=new Set([0,1,2,3,7,8,10,11,13,14]);
 function buildGlyph(img){
  const c=document.createElement('canvas'),ctx=c.getContext('2d',{willReadFrequently:true});
@@ -853,7 +857,6 @@ function frame(now){if(!active)return;const dt=lastTs?Math.min((now-lastTs)/1000
   if(morph<.05&&morphTarget<.2)waveArmed=true;
   if(waveArmed&&morphTarget>.5){waveAge=0;waveArmed=false;}
   if(waveAge>=0){waveAge+=dt;if(waveAge>2.6)waveAge=-1;}
-  pointerForce*=Math.exp(-dt*2.2);
   // While the name is forming, drift the camera round to the presentation angle
   // once, so the visitor first sees the letters face-on and can then drag the
   // scene to inspect the 3D thickness from any side. A fresh camera drag pauses
@@ -885,9 +888,22 @@ function frame(now){if(!active)return;const dt=lastTs?Math.min((now-lastTs)/1000
   f3(prog,'u_text_up',0,nameSp,nameCp);
   f3(prog,'u_text_normal',0,-nameCp,nameSp);
   f1(prog,'u_text_depth',1.4);f1(prog,'u_point_scale',clamp(distance/22.7,1.0,1.7));f2(prog,'u_text_size',textW*.5,textH*.5);
-  // Screen pointer -> a world point on the name's depth plane, for the gust.
-  let ptr=[0,0,6];if(pointerAt){const nx=pointerAt[0]/Math.max(1,renderW)*2-1,ny=1-pointerAt[1]/Math.max(1,renderH)*2;const halfH=ndepth*tanHalf,halfW=halfH*renderW/Math.max(1,renderH);ptr=[cam.eye[0]+cam.f[0]*ndepth+cam.right[0]*nx*halfW+cam.up[0]*ny*halfH,cam.eye[1]+cam.f[1]*ndepth+cam.right[1]*nx*halfW+cam.up[1]*ny*halfH,cam.eye[2]+cam.f[2]*ndepth+cam.right[2]*nx*halfW+cam.up[2]*ny*halfH];}
-  f3(prog,'u_pointer',ptr[0],ptr[1],ptr[2]);f1(prog,'u_pointer_force',pointerForce);f1(prog,'u_wave',waveAge);f1(prog,'u_breath',.5+.5*Math.sin(elapsed*.9));
+  // Screen pointer -> a smoothed world point on the name's depth plane. Both the
+  // position and the strength are eased over time, so short quick strokes only
+  // nudge the dust instead of snapping it out and back.
+  const dtp=Math.min(dt,.05)||.016;
+  pointerHold=Math.max(0,pointerHold-dtp);
+  const forceTarget=(pointerAt&&pointerHold>0)?1:0;
+  pointerForce+=(forceTarget-pointerForce)*(1-Math.exp(-dtp*(forceTarget>pointerForce?9:2.4)));
+  const ptr=[0,0,6];
+  if(pointerAt){const nx=pointerAt[0]/Math.max(1,renderW)*2-1,ny=1-pointerAt[1]/Math.max(1,renderH)*2;const halfH=ndepth*tanHalf,halfW=halfH*renderW/Math.max(1,renderH);
+    ptr[0]=cam.eye[0]+cam.f[0]*ndepth+cam.right[0]*nx*halfW+cam.up[0]*ny*halfH;
+    ptr[1]=cam.eye[1]+cam.f[1]*ndepth+cam.right[1]*nx*halfW+cam.up[1]*ny*halfH;
+    ptr[2]=cam.eye[2]+cam.f[2]*ndepth+cam.right[2]*nx*halfW+cam.up[2]*ny*halfH;
+    if(!pointerS)pointerS=ptr.slice();const k=1-Math.exp(-dtp*10);
+    pointerS[0]+=(ptr[0]-pointerS[0])*k;pointerS[1]+=(ptr[1]-pointerS[1])*k;pointerS[2]+=(ptr[2]-pointerS[2])*k;}
+  const ptrS=pointerS||ptr;
+  f3(prog,'u_pointer',ptrS[0],ptrS[1],ptrS[2]);f1(prog,'u_pointer_force',pointerForce);f1(prog,'u_wave',waveAge);f1(prog,'u_breath',.5+.5*Math.sin(elapsed*.9));
   gl.bindVertexArray(particleVAO);gl.drawArrays(gl.POINTS,0,particleCount);
   gl.useProgram(ribbonProg);gl.uniformMatrix4fv(uniform(ribbonProg,'u_mvp'),false,mvp);f1(ribbonProg,'u_time',elapsed);f1(ribbonProg,'u_fade',1.0-.92*smooth(morph));gl.bindVertexArray(ribbonVAO);gl.drawElements(gl.TRIANGLES,ribbonCount,gl.UNSIGNED_SHORT,0);
   gl.disable(gl.BLEND);
@@ -1036,8 +1052,8 @@ function bindControls(){
     if(portrait!==lastPortrait){lastPortrait=portrait;distance=defaultDistance();lastTs=0;}
  });
  canvas.addEventListener('pointerdown',e=>{lastCamInput=performance.now();try{canvas.setPointerCapture(e.pointerId);}catch(_){}dragging.set(e.pointerId,[e.clientX,e.clientY]);if(dragging.size===2){let pts=[...dragging.values()];lastDist=Math.hypot(pts[0][0]-pts[1][0],pts[0][1]-pts[1][1]);}});
- canvas.addEventListener('pointermove',e=>{pointerAt=[e.clientX,e.clientY];pointerForce=Math.min(1,pointerForce+.45);});
- canvas.addEventListener('pointerleave',()=>{pointerAt=null;});
+ canvas.addEventListener('pointermove',e=>{pointerAt=[e.clientX,e.clientY];pointerHold=.5;});
+ canvas.addEventListener('pointerleave',()=>{pointerAt=null;pointerHold=0;});
  canvas.addEventListener('pointermove',e=>{if(!dragging.has(e.pointerId))return;lastCamInput=performance.now();let p=dragging.get(e.pointerId),dx=e.clientX-p[0],dy=e.clientY-p[1];dragging.set(e.pointerId,[e.clientX,e.clientY]);if(dragging.size===1){yaw-=dx*.006;pitch=clamp(pitch+dy*.0045,-.08,1.12);}else if(dragging.size===2){let pts=[...dragging.values()],d=Math.hypot(pts[0][0]-pts[1][0],pts[0][1]-pts[1][1]);if(lastDist){distance=clamp(distance+(lastDist-d)*.045,Z_MIN,Z_MAX);applyZoom();}lastDist=d;}});
  const release=e=>{dragging.delete(e.pointerId);if(dragging.size<2)lastDist=0;};canvas.addEventListener('pointerup',release);canvas.addEventListener('pointercancel',release);canvas.addEventListener('lostpointercapture',release);
  canvas.addEventListener('wheel',e=>{e.preventDefault();lastCamInput=performance.now();distance=clamp(distance+e.deltaY*.013,Z_MIN,Z_MAX);applyZoom();},{passive:false});
